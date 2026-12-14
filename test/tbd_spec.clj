@@ -14,8 +14,6 @@
 (refine Line String)
 (refine Table (Vec (Vec String)))
 
-(graph tbd {})
-
 ;; subst replaces every <k> placeholder with the binding's value, for an
 ;; identifier k (a Nat here; arbitrary strings don't round-trip through keyword)
 (law subst-replaces (forall [k Nat, v String]

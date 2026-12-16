@@ -21,10 +21,57 @@
 (def kinds
   ["covered-by-test" "covered-by-writ"])
 
+;; ---- hermetic target resolution ---------------------------------------------
+;; The gate resolves a tag's target WITHOUT evaluating it. `require` evaluates
+;; the namespace, and a test namespace that runs `(run-tests)` + `(System/exit)`
+;; at load time would run its whole suite and kill the gate mid-check — so the
+;; gate finds the target's SOURCE on the classpath and reads it instead. Reading
+;; never runs the code; that is what makes triangulation hermetic.
+
+(defn- ns-resource-path
+  "The classpath resource path of a namespace's source file: dots become
+  slashes and hyphens become underscores (tbd.triangulate-test ->
+  tbd/triangulate_test.clj)."
+  [ns-sym]
+  (str (-> (name ns-sym) (str/replace "." "/") (str/replace "-" "_")) ".clj"))
+
+(defn- ns-source
+  "The source file for a namespace, located on the classpath WITHOUT
+  requiring/evaluating it, or nil when the namespace has no source."
+  [ns-sym]
+  (when-let [res (io/resource (ns-resource-path ns-sym))]
+    (io/file res)))
+
+(defn- source-forms
+  "The top-level forms of a namespace's source, read (never evaluated), or nil
+  when there is no source or it does not parse. Reading does not run code."
+  [ns-sym]
+  (when-let [f (ns-source ns-sym)]
+    (try
+      (with-open [r (io/reader f)]
+        (let [pb (java.io.PushbackReader. r)]
+          (loop [acc []]
+            (let [x (read pb false ::eof)]
+              (if (= x ::eof) acc (recur (conj acc x)))))))
+      (catch Exception _ nil))))
+
+(defn- source-defs
+  "The top-level var names a source defines — `(def name ...)` and
+  `(deftest name ...)` — as symbols. Hermetic: read from source, never run."
+  [ns-sym]
+  (keep (fn [f]
+          (when (and (seq? f) (contains? #{'def 'deftest} (first f)))
+            (let [n (second f)]
+              (when (symbol? n) n))))
+        (source-forms ns-sym)))
+
 (defn resolve-target
-  "Resolve a tag's target: a clojure.test var (covered-by-test) or a namespace
-  (covered-by-writ). Returns the var/ns, or nil when it does not exist (the
-  require itself does not throw)."
+  "Resolve a tag's target WITHOUT evaluating it: a clojure.test var
+  (covered-by-test) or a namespace (covered-by-writ). Returns the var/ns (or a
+  truthy marker), or nil when it does not exist. A loaded namespace is read
+  via ns-resolve; an unloaded one is found by its source on the classpath (and
+  for a var, by reading the source's def/deftest forms) — never by `require`,
+  which would evaluate the target and, for a test namespace, run its suite."
   [kind target]
   (try
     (case kind
@@ -33,12 +80,13 @@
             ns-sym (symbol (namespace sym))
             var-sym (symbol (name sym))]
         (when ns-sym
-          (require ns-sym)
-          (ns-resolve ns-sym var-sym)))
+          (if-let [n (find-ns ns-sym)]
+            (ns-resolve n var-sym)
+            (when (contains? (set (source-defs ns-sym)) var-sym)
+              ns-sym))))
       "covered-by-writ"
       (let [ns-sym (symbol target)]
-        (require ns-sym)
-        (find-ns ns-sym))
+        (or (find-ns ns-sym) (ns-source ns-sym)))
       nil)
     (catch Throwable _ nil)))
 
@@ -83,13 +131,23 @@
 ;; ---- bidirectional: orphan vars ---------------------------------------------
 (defn test-vars-in
   "The deftest var names (ns/var) in namespace ns-sym, or nil if it is absent.
-  A deftest var carries :test in its metadata."
+  Hermetic: a loaded ns is read via ns-publics (a deftest var carries :test in
+  its metadata); an unloaded one from its source's deftest forms — never by
+  evaluating it."
   [ns-sym]
-  (when-let [n (find-ns ns-sym)]
+  (if-let [n (find-ns ns-sym)]
     (->> (ns-publics n)
          (keep (fn [[s v]]
                  (when (and (:test (meta v)) (fn? @v))
-                   (str ns-sym "/" s)))))))
+                   (str ns-sym "/" s)))))
+    (let [forms (source-forms ns-sym)]
+      (when forms
+        (keep (fn [f]
+                (when (and (seq? f) (= 'deftest (first f)))
+                  (when-let [nm (second f)]
+                    (when (symbol? nm)
+                      (str ns-sym "/" nm)))))
+              forms)))))
 
 (defn tagged-test-namespaces
   "The distinct namespaces named by @covered-by-test tags under spec-dir

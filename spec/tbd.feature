@@ -12,6 +12,8 @@ Feature: tbd runs its own spec
 
   @covered-by tbd.pure/subst
   @covered-by-test tbd-test/subst-replaces
+  @covered-by-test tbd-test/table-row-splits
+  @covered-by-test tbd-test/examples-keyed
   @covered-by-writ tbd-spec
   Scenario Outline: example substitution
     Given I weave <n> warps

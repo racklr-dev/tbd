@@ -6,7 +6,7 @@
  ;; there, so the dep silently never resolves for whoever pins tbd. Same coord
  ;; and sha as the other consumers, so --bump-deps moves it with the rest.
  :deps {jlt-commons/writ {:git/url "https://github.com/jlt-commons/writ"
-                          :git/sha "c3f5a6328504288e2282cda76ccdb652a0b7644c"}}
+                          :git/sha "1a6fb040574d9d96b49431d08abfca7feb863403"}}
  :aliases {:test  {:extra-paths ["test"] :main-opts ["-m" "tbd.dogfood"]}
            :check {:extra-paths ["test"] :main-opts ["-m" "tbd.check"]}
            :triangulate {:extra-paths ["test"] :main-opts ["-m" "tbd.triangulate"]}}}

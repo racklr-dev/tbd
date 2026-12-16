@@ -30,6 +30,8 @@ Feature: Coverage tags triangulate against real vars
     And the message explains that the tag's module does not match the directory
 
   @covered-by-test tbd.triangulate-test/helper-file-is-exempt
+  @covered-by-test tbd.triangulate-test/does-not-resolve-a-missing-var
+  @covered-by-test tbd.triangulate-test/resolves-a-real-var
   Scenario: Helper features do not require coverage tags
     Given a "@helper" feature with no @covered-by* tags
     When the runner checks triangulation
@@ -40,3 +42,12 @@ Feature: Coverage tags triangulate against real vars
     Given a feature whose scenarios would fail if executed
     When the runner checks triangulation
     Then no scenario from that feature is executed
+
+  @covered-by-test tbd.triangulate-test/triangulation-does-not-evaluate-tag-target-namespaces
+  Scenario: The gate does not evaluate a tag target namespace
+    Given a tag naming a namespace whose evaluation would run a suite
+    And that namespace is not loaded
+    When the runner resolves the tag target
+    Then the target is resolved from its source on the classpath
+    And the namespace is not loaded
+    And its load-time side effect did not fire

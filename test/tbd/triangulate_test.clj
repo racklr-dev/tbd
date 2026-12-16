@@ -76,5 +76,22 @@
     (spit f (str defs "\nFeature: x\n  Scenario: y\n    Given a step that would fail if run\n"))
     (is (:ok (tri/check! dir)))))
 
+(deftest triangulation-does-not-evaluate-tag-target-namespaces
+  ;; REGRESSION: the gate must resolve a tag's target from SOURCE without
+  ;; evaluating it. `require` evaluates the target namespace, and a test
+  ;; namespace that runs `(run-tests)` + `(System/exit)` at load time would run
+  ;; its whole suite and kill the gate mid-check — so dangling tags were never
+  ;; reported. The eval-probe fixture writes a marker if it is ever evaluated;
+  ;; resolving it hermetically must leave the marker absent and the ns unloaded.
+  (let [marker "/tmp/tbd-tri-eval-probe.marker"
+        mf (io/file marker)]
+    (when (.exists mf) (.delete mf))
+    (let [writ (tri/resolve-target "covered-by-writ" "tbd.triangulate-eval-probe")
+          test-var (tri/resolve-target "covered-by-test" "tbd.triangulate-eval-probe/probe-helper")]
+      (is (some? writ) "the fixture ns resolves from source (covered-by-writ)")
+      (is (some? test-var) "its deftest var resolves from source (covered-by-test)")
+      (is (nil? (find-ns 'tbd.triangulate-eval-probe)) "the ns was not loaded")
+      (is (not (.exists mf)) "the fixture was NOT evaluated — no marker written"))))
+
 (let [s (clojure.test/run-tests 'tbd.triangulate-test)]
   (when-not (zero? (+ (:fail s) (:error s))) (System/exit 1)))

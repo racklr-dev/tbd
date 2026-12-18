@@ -11,6 +11,7 @@
 ;; -main is the ONE step-def-free entry: --check-triangulation only, exit 3.
 ;; Exit codes: 0 green, 1 scenario fail, 3 missing var, 4 missing step def.
 (ns tbd.runner
+  (:refer-clojure :exclude [run!])
   (:require [clojure.string :as str]
             [clojure.java.io :as io]
             [tbd :as g]
